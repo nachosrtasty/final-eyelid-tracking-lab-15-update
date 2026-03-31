@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body { margin: 0; overflow: hidden; background: black; }
+  video, canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: auto;
+  }
+  #coords {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: lime;
+    font-size: 20px;
+    font-family: monospace;
+  }
+</style>
+</head>
+<body>
+
+<video id="video" autoplay playsinline muted></video>
+<canvas id="canvas"></canvas>
+<div id="coords">L: -- --  R: -- --</div>
+
+<!-- MediaPipe FaceMesh -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const coords = document.getElementById("coords");
+
+let lastSent = "";
+
+// 1. Initialize FaceMesh
+const faceMesh = new FaceMesh.FaceMesh({
+  locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+});
+
+faceMesh.setOptions({
+  maxNumFaces: 1,
+  refineLandmarks: true,
+  minDetectionConfidence: 0.5,
+  minTrackingConfidence: 0.5
+});
+
+// 2. Handle results
+faceMesh.onResults((results) => {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+    const lm = results.multiFaceLandmarks[0];
+
+    // Lower eyelids
+    const left = lm[145];
+    const right = lm[374];
+
+    const leftX = left.x;
+    const leftY = left.y;
+    const rightX = right.x;
+    const rightY = right.y;
+
+    coords.innerText =
+      `L: ${leftX.toFixed(2)} ${leftY.toFixed(2)}  ` +
+      `R: ${rightX.toFixed(2)} ${rightY.toFixed(2)}`;
+
+    const msg =
+      `EYES:${leftX.toFixed(2)}:${leftY.toFixed(2)}:` +
+      `${rightX.toFixed(2)}:${rightY.toFixed(2)}`;
+
+    if (window.AppInventor && msg !== lastSent) {
+      window.AppInventor.setWebViewString(msg);
+      lastSent = msg;
+    }
+
+    // Draw dots
+    ctx.fillStyle = "red";
+
+    ctx.beginPath();
+    ctx.arc(leftX * canvas.width, leftY * canvas.height, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(rightX * canvas.width, rightY * canvas.height, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+  } else {
+    coords.innerText = "L: -- --  R: -- --";
+  }
+});
+
+// 3. Start camera
+const camera = new Camera(video, {
+  onFrame: async () => {
+    await faceMesh.send({ image: video });
+  },
+  width: 640,
+  height: 480
+});
+
+camera.start();
+</script>
+
+</body>
+</html>
